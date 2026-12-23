@@ -95,14 +95,14 @@ class _CallbackHandler(BaseHTTPRequestHandler):
         query = urllib.parse.parse_qs(parsed.query)
         returned_state = (query.get("state") or [""])[0]
         if returned_state and returned_state != self.expected_state:
-            self.result = {"error": "État OAuth invalide. Relance la connexion."}
+            type(self).result = {"error": "État OAuth invalide. Relance la connexion."}
         elif query.get("error"):
-            self.result = {
+            type(self).result = {
                 "error": (query.get("error_description") or query["error"])[0]
             }
         else:
             code = (query.get("code") or [""])[0]
-            self.result = {"code": code} if code else {"error": "Code OAuth manquant."}
+            type(self).result = {"code": code} if code else {"error": "Code OAuth manquant."}
         self.received.set()
         message = self.result.get("error") or "Connexion reçue. Tu peux fermer cette fenêtre et revenir dans ObjectifPrix."
         page = (
