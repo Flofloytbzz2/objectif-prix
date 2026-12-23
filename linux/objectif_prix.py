@@ -2211,7 +2211,7 @@ class App:
         tk.Label(body, text="Mon compte", bg=PANEL, fg=TEXT, font=self.f(18, True)).pack(anchor="w")
         tk.Label(
             body,
-            text="Connecte-toi pour retrouver tes objectifs sur iPhone et Linux.",
+            text="Connecte-toi avec le même fournisseur sur iPhone et Linux pour retrouver tes objectifs.",
             bg=PANEL, fg=MUTED, font=self.f(10), wraplength=440, justify="left"
         ).pack(anchor="w", pady=(8, 16))
         self.account_status = tk.Label(
