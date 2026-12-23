@@ -31,6 +31,9 @@ from pathlib import Path
 from tkinter import font as tkfont
 from tkinter import filedialog, messagebox
 
+from supabase_auth import SupabaseAuth
+from supabase_sync import SupabaseSync
+
 # ----------------------------------------------------------------------------
 # Réglages
 # ----------------------------------------------------------------------------
@@ -1008,7 +1011,9 @@ class App:
             self.data["selected"] = alive[0]["id"]
 
         # synchronisation
-        self.account = load_account()
+        self.account = load_account()  # ancien compte Gist conservé pour migration
+        self.auth = SupabaseAuth()
+        self.supabase_session = None
         self.sync_results = queue.Queue()
         self.sync_busy = False
         self.sync_again = False
@@ -1036,7 +1041,7 @@ class App:
         self.refresh_all(reanimate=True)
         self.root.after(300, self.poll_results)
         self.root.after(300, self.poll_sync)
-        self.root.after(800, self.start_sync)          # d'abord récupérer les changements de l'autre appareil
+        self.root.after(800, self.restore_supabase_session)
         self.root.after(SYNC_EVERY_MS, self.periodic_sync)
         self.root.after(6000, self.auto_check)         # puis relever les prix
         if minimized:
@@ -1964,9 +1969,9 @@ class App:
             pass
         self.root.after(300, self.poll_results)
 
-    # ---- synchronisation ----------------------------------------------------
+    # ---- synchronisation Supabase -------------------------------------------
     def sync_connected(self):
-        return bool(self.account.get("token") and self.account.get("gist_id"))
+        return bool(self.supabase_session and self.supabase_session.get("access_token"))
 
     def sidebar_sync_text(self):
         if not self.sync_connected():
@@ -1981,13 +1986,20 @@ class App:
             pass
         try:
             if self.account_status is not None:
-                ok = (not error) and text.startswith("Synchronisé")
-                self.account_status.config(text=text, fg=BAD if error else (GOOD if ok else MUTED))
+                self.account_status.config(text=text, fg=BAD if error else (GOOD if text.startswith("Synchronisé") else MUTED))
         except tk.TclError:
             self.account_status = None
 
+    def restore_supabase_session(self):
+        def worker():
+            try:
+                session = self.auth.restore_session()
+                self.sync_results.put(("session_restored", session))
+            except Exception as exc:
+                self.sync_results.put(("supabase_error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
     def mark_dirty(self):
-        """À appeler après chaque modification : envoie les changements quelques secondes plus tard."""
         if not self.sync_connected():
             return
         if self._sync_job:
@@ -2007,15 +2019,15 @@ class App:
             return
         self.sync_busy = True
         self.sync_manual = manual
-        self.set_sync_status("Synchronisation…")
-        token, gist_id = self.account["token"], self.account["gist_id"]
+        self.set_sync_status("Synchronisation Supabase…")
+        session = dict(self.supabase_session)
 
         def worker():
             try:
-                self.sync_results.put(("pulled", GistClient(token).read(gist_id)))
-            except Exception as e:  # noqa: BLE001
-                self.sync_results.put(("error", str(e)))
-
+                remote = SupabaseSync(session).pull_goals()
+                self.sync_results.put(("supabase_pulled", remote))
+            except Exception as exc:
+                self.sync_results.put(("supabase_error", str(exc)))
         threading.Thread(target=worker, daemon=True).start()
 
     def poll_sync(self):
@@ -2023,31 +2035,43 @@ class App:
             while True:
                 kind, payload = self.sync_results.get_nowait()
                 try:
-                    if kind == "pulled":
-                        self.on_pulled(payload)
-                    elif kind == "pushed":
+                    if kind == "session_restored":
+                        self.supabase_session = payload
+                        self.render_account()
+                        if payload:
+                            self.start_sync()
+                    elif kind == "oauth_connected":
+                        self.supabase_session = payload
+                        self.render_account()
+                        self.set_sync_status("Compte connecté")
+                        self.start_sync(manual=True)
+                    elif kind == "supabase_pulled":
+                        self.on_supabase_pulled(payload)
+                    elif kind == "supabase_pushed":
                         self.finish_sync()
-                    elif kind == "connected":
-                        self.on_connected(payload)
-                    elif kind == "connect_error":
-                        self.set_sync_status(payload, True)
-                    else:
+                    elif kind == "supabase_error":
                         self.finish_sync(payload)
-                except Exception as e:  # noqa: BLE001
-                    self.finish_sync(f"Erreur de synchronisation : {e}")
+                    elif kind == "oauth_error":
+                        self.set_sync_status(payload, True)
+                        self.render_account()
+                    else:
+                        self.finish_sync("Réponse de synchronisation inconnue.")
+                except Exception as exc:
+                    self.finish_sync(f"Erreur de synchronisation : {exc}")
         except queue.Empty:
             pass
         self.root.after(300, self.poll_sync)
 
-    def on_pulled(self, doc):
+    def on_supabase_pulled(self, remote_wire):
         remote = []
-        for w in doc.get("goals") or []:
+        for wire in remote_wire or []:
             try:
-                remote.append(goal_from_wire(w))
+                remote.append(goal_from_wire(wire))
             except (KeyError, TypeError, ValueError, AttributeError):
                 continue
         merged = merge_goals(self.data["goals"], remote)
-        if differs(merged, self.data["goals"]):
+        changed = differs(merged, self.data["goals"])
+        if changed:
             self.data["goals"] = merged
             alive = self.alive()
             if not alive:
@@ -2057,17 +2081,20 @@ class App:
             save_data(self.data)
             self.refresh_all()
 
-        if needs_push(merged, remote):
-            payload = make_doc(merged)
-            token, gist_id = self.account["token"], self.account["gist_id"]
-
+        local_by_id = {g["id"]: g for g in merged}
+        remote_by_id = {g["id"]: g for g in remote}
+        to_push = [
+            goal_to_wire(goal) for goal in merged
+            if goal["id"] not in remote_by_id or stamp(goal) > stamp(remote_by_id[goal["id"]])
+        ]
+        if to_push:
+            session = dict(self.supabase_session)
             def worker():
                 try:
-                    GistClient(token).write(gist_id, payload)
-                    self.sync_results.put(("pushed", None))
-                except Exception as e:  # noqa: BLE001
-                    self.sync_results.put(("error", str(e)))
-
+                    SupabaseSync(session).push_goals(to_push)
+                    self.sync_results.put(("supabase_pushed", None))
+                except Exception as exc:
+                    self.sync_results.put(("supabase_error", str(exc)))
             threading.Thread(target=worker, daemon=True).start()
         else:
             self.finish_sync()
@@ -2087,46 +2114,32 @@ class App:
             self.sync_again = False
             self.start_sync()
 
-    def connect_account(self, token):
-        token = token.strip()
-        if not token:
-            self.set_sync_status("Colle d'abord ton jeton GitHub.", True)
-            return
-        self.set_sync_status("Connexion…")
-        payload = make_doc(self.data["goals"])
-
+    def connect_account(self, provider):
+        provider = str(provider).lower().strip()
+        self.set_sync_status("Ouverture de la connexion " + provider.title() + "…")
         def worker():
             try:
-                client = GistClient(token)
-                login = client.whoami()
-                gist_id = client.find_gist() or client.create(payload)
-                self.sync_results.put(("connected", {"token": token, "gist_id": gist_id, "login": login}))
-            except Exception as e:  # noqa: BLE001
-                self.sync_results.put(("connect_error", str(e)))
-
+                session = self.auth.sign_in(provider)
+                self.sync_results.put(("oauth_connected", session))
+            except Exception as exc:
+                self.sync_results.put(("oauth_error", str(exc)))
         threading.Thread(target=worker, daemon=True).start()
 
-    def on_connected(self, info):
-        self.account = dict(info)
-        save_account(self.account)
-        self.sync_text = ""
-        self.sync_error = False
-        self.render_account()
-        self.set_sync_status("Connecté")
-        self.start_sync(manual=True)
-
     def disconnect_account(self):
-        if not messagebox.askyesno("Se déconnecter",
-                                   "Se déconnecter du compte ? Tes objectifs restent sur cet ordinateur, "
-                                   "mais ne seront plus synchronisés.", parent=self.account_win or self.root):
+        if not messagebox.askyesno(
+            "Se déconnecter",
+            "Se déconnecter du compte ObjectifPrix ? Tes objectifs resteront enregistrés sur cet ordinateur.",
+            parent=self.account_win or self.root
+        ):
             return
-        self.account = {}
-        save_account({})
-        self.sync_text = ""
-        self.sync_error = False
-        self.sync_again = False
-        self.render_account()
-        self.set_sync_status("")
+        self.set_sync_status("Déconnexion…")
+        def worker():
+            try:
+                self.auth.sign_out()
+                self.sync_results.put(("session_restored", None))
+            except Exception as exc:
+                self.sync_results.put(("oauth_error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
 
     def open_account(self):
         try:
@@ -2137,7 +2150,7 @@ class App:
             pass
         win = tk.Toplevel(self.root)
         win.configure(bg=PANEL)
-        win.title("Compte")
+        win.title("Compte ObjectifPrix")
         win.transient(self.root)
         win.resizable(False, False)
         self.account_win = win
@@ -2153,55 +2166,64 @@ class App:
                 return
         except tk.TclError:
             return
-        for w in body.winfo_children():
-            w.destroy()
+        for widget in body.winfo_children():
+            widget.destroy()
 
-        tk.Label(body, text="Compte", bg=PANEL, fg=TEXT, font=self.f(16, True)).pack(anchor="w")
-        self.account_status = tk.Label(body, text=self.sync_text, bg=PANEL, fg=BAD if self.sync_error else MUTED,
-                                       font=self.f(10), wraplength=440, justify="left")
+        tk.Label(body, text="Mon compte", bg=PANEL, fg=TEXT, font=self.f(18, True)).pack(anchor="w")
+        tk.Label(
+            body,
+            text="Connecte-toi pour retrouver tes objectifs sur iPhone et Linux.",
+            bg=PANEL, fg=MUTED, font=self.f(10), wraplength=440, justify="left"
+        ).pack(anchor="w", pady=(8, 16))
+        self.account_status = tk.Label(
+            body, text=self.sync_text or ("Connecté" if self.sync_connected() else "Non connecté"),
+            bg=PANEL, fg=BAD if self.sync_error else MUTED, font=self.f(10),
+            wraplength=440, justify="left"
+        )
+        self.account_status.pack(anchor="w", pady=(0, 12))
 
         if self.sync_connected():
-            tk.Label(body, text=f"Connecté en tant que {self.account.get('login', '?')}", bg=PANEL, fg=GOOD,
-                     font=self.f(12, True)).pack(anchor="w", pady=(10, 0))
-            tk.Label(body, text="Tes objectifs, ton épargne et ton historique sont les mêmes sur ton ordinateur et "
-                                "sur ton iPhone. Connecte l'autre appareil avec le même compte GitHub.",
-                     bg=PANEL, fg=MUTED, font=self.f(10), wraplength=440, justify="left").pack(anchor="w", pady=(8, 0))
-            self.account_status.pack(anchor="w", pady=(14, 0))
+            user = (self.supabase_session.get("user") or {})
+            email = user.get("email") or "Compte ObjectifPrix"
+            tk.Label(body, text="✓  Connecté", bg=PANEL, fg=GOOD, font=self.f(13, True)).pack(anchor="w")
+            tk.Label(body, text=email, bg=PANEL, fg=TEXT, font=self.f(10)).pack(anchor="w", pady=(4, 12))
+            tk.Label(
+                body,
+                text=f"{len(self.alive())} objectif(s) enregistré(s) sur cet ordinateur. "
+                     "La synchronisation cloud est activée pour ce compte.",
+                bg=PANEL, fg=MUTED, font=self.f(10), wraplength=440, justify="left"
+            ).pack(anchor="w")
             row = tk.Frame(body, bg=PANEL)
             row.pack(fill="x", pady=(18, 0))
-            RoundButton(row, "Synchroniser maintenant", lambda: self.start_sync(manual=True), bg=ACCENT,
-                        fg=ON_ACCENT, hover=blend(ACCENT, "#FFFFFF", 0.2), w=210, h=42,
-                        font=self.f(10, True), parent_bg=PANEL).pack(side="left")
-            RoundButton(row, "Se déconnecter", self.disconnect_account, bg=PANEL2, fg=TEXT, hover=BORDER,
-                        w=140, h=42, font=self.f(10, True), parent_bg=PANEL).pack(side="left", padx=10)
+            RoundButton(
+                row, "Synchroniser maintenant", lambda: self.start_sync(manual=True),
+                bg=ACCENT, fg=ON_ACCENT, hover=blend(ACCENT, "#FFFFFF", 0.2),
+                w=205, h=42, font=self.f(10, True), parent_bg=PANEL
+            ).pack(side="left")
+            RoundButton(
+                row, "Se déconnecter", self.disconnect_account, bg=PANEL2, fg=TEXT,
+                hover=BORDER, w=140, h=42, font=self.f(10, True), parent_bg=PANEL
+            ).pack(side="left", padx=10)
         else:
-            tk.Label(body, text="Synchronise tes objectifs entre ton ordinateur et ton iPhone, avec ton compte "
-                                "GitHub. Rien d'autre à créer.", bg=PANEL, fg=MUTED, font=self.f(10),
-                     wraplength=440, justify="left").pack(anchor="w", pady=(8, 0))
-            tk.Label(body, text="1.  Clique sur le lien : GitHub ouvre la création d'un jeton déjà réglé sur « gist ».\n"
-                                "2.  Mets « No expiration » dans Expiration, puis « Generate token » en bas.\n"
-                                "3.  Copie le jeton (il commence par ghp_) et colle-le ci-dessous.",
-                     bg=PANEL, fg=TEXT, font=self.f(10), wraplength=440, justify="left").pack(anchor="w", pady=(14, 0))
-            link = tk.Label(body, text="Créer mon jeton GitHub  ↗", bg=PANEL, fg=ACCENT, cursor="hand2",
-                            font=self.f(11, True))
-            link.pack(anchor="w", pady=(10, 0))
-            link.bind("<Button-1>", lambda e: webbrowser.open(TOKEN_URL))
-
-            tk.Label(body, text="JETON GITHUB", bg=PANEL, fg=MUTED, font=self.f(8, True)).pack(anchor="w", pady=(16, 4))
-            token_var = tk.StringVar()
-            wrap, entry = self.make_entry(body, token_var, 11, 46)
-            entry.config(show="•")
-            wrap.pack(fill="x")
-            entry.bind("<Return>", lambda e: self.connect_account(token_var.get()))
-            self.account_status.pack(anchor="w", pady=(10, 0))
-            RoundButton(body, "Se connecter", lambda: self.connect_account(token_var.get()), bg=ACCENT,
-                        fg=ON_ACCENT, hover=blend(ACCENT, "#FFFFFF", 0.2), w=150, h=42,
-                        font=self.f(10, True), parent_bg=PANEL).pack(anchor="w", pady=(14, 0))
-
-        tk.Label(body, text="Tes données sont stockées dans un « gist secret » de ton compte GitHub : il n'est pas "
-                            "listé publiquement, mais toute personne qui aurait son lien pourrait le lire. "
-                            "Il ne contient que les noms, prix et montants de tes objectifs.",
-                 bg=PANEL, fg=MUTED, font=self.f(9), wraplength=440, justify="left").pack(anchor="w", pady=(18, 0))
+            tk.Label(body, text="Choisis ton moyen de connexion :", bg=PANEL, fg=TEXT,
+                     font=self.f(10, True)).pack(anchor="w", pady=(0, 8))
+            RoundButton(
+                body, "Continuer avec Google", lambda: self.connect_account("google"),
+                bg="#FFFFFF", fg="#202124", hover="#EAEAEA", w=300, h=44,
+                font=self.f(10, True), parent_bg=PANEL
+            ).pack(anchor="w", pady=5)
+            RoundButton(
+                body, "Continuer avec Discord", lambda: self.connect_account("discord"),
+                bg="#5865F2", fg="#FFFFFF", hover="#4752C4", w=300, h=44,
+                font=self.f(10, True), parent_bg=PANEL
+            ).pack(anchor="w", pady=5)
+            tk.Label(
+                body,
+                text="La connexion utilise Supabase. Seuls Google et Discord sont proposés. "
+                     "L'ancien fichier de synchronisation GitHub est conservé pour préparer la migration "
+                     "de tes anciennes données ; il n'est pas supprimé.",
+                bg=PANEL, fg=MUTED, font=self.f(9), wraplength=440, justify="left"
+            ).pack(anchor="w", pady=(14, 0))
 
     # ---- réglages -----------------------------------------------------------
     def export_backup(self):
