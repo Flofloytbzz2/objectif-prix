@@ -1,17 +1,10 @@
 import SwiftUI
+import Supabase
 
 struct AccountView: View {
     @EnvironmentObject var store: Store
-    @EnvironmentObject var sync: SyncService
-    @Environment(\.openURL) private var openURL
-
-    @State private var token = ""
-    @State private var busy = false
-    @State private var error = ""
+    @EnvironmentObject var auth: SupabaseAuthService
     @State private var confirmDisconnect = false
-    @FocusState private var focused: Bool
-
-    private let tokenURL = URL(string: "https://github.com/settings/tokens/new?scopes=gist&description=Objectif%20Prix")
 
     var body: some View {
         NavigationStack {
@@ -19,174 +12,99 @@ struct AccountView: View {
                 AppBackground()
                 ScrollView {
                     VStack(spacing: 16) {
-                        if sync.connected {
+                        if auth.isSignedIn {
                             connectedCard
                         } else {
-                            connectCard
+                            signInCard
                         }
-                        privacyCard
+                        informationCard
                     }
                     .padding(16)
                 }
-                .scrollDismissesKeyboard(.interactively)
             }
             .navigationTitle(L.t("tab.account"))
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button(L.t("common.ok")) { focused = false }
-                }
-            }
         }
         .tint(Theme.accent)
+        .task { await auth.restoreSession() }
+        .confirmationDialog("Se déconnecter du compte ?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
+            Button("Se déconnecter", role: .destructive) {
+                Task { await auth.signOut() }
+            }
+            Button(L.t("common.cancel"), role: .cancel) {}
+        } message: {
+            Text("Tes objectifs resteront enregistrés sur cet iPhone.")
+        }
     }
 
-    // MARK: - Pas encore connecté
-
-    private var connectCard: some View {
+    private var signInCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionLabel(L.t("acct.sync"))
-            Text(L.t("acct.intro"))
-                .font(AppFont.f(15))
-                .foregroundStyle(Theme.text)
+            SectionLabel("Mon compte")
+            Text("Connecte-toi pour retrouver ton compte Objectif Prix sur tes différents appareils.")
+                .font(AppFont.f(15)).foregroundStyle(Theme.text)
+            providerButton("Continuer avec Google", systemImage: "g.circle.fill", provider: .google)
+            providerButton("Continuer avec Discord", systemImage: "gamecontroller.fill", provider: .discord)
 
-            VStack(alignment: .leading, spacing: 10) {
-                step("1", L.t("acct.step1"))
-                step("2", L.t("acct.step2"))
-                step("3", L.t("acct.step3"))
+            if !auth.isConfigured {
+                Text("Configuration nécessaire : le projet Supabase et ses clés doivent être ajoutés à l'application avant de pouvoir se connecter.")
+                    .font(AppFont.f(13)).foregroundStyle(Theme.muted)
             }
-
-            Button {
-                if let url = tokenURL { openURL(url) }
-            } label: {
-                Label(L.t("acct.create_token"), systemImage: "arrow.up.right.square")
+            if let message = auth.errorMessage {
+                Text(message).font(AppFont.f(13)).foregroundStyle(Theme.bad)
             }
-            .buttonStyle(PillButtonStyle(fill: Theme.panel2, foreground: Theme.text))
-
-            SecureField(L.t("acct.token_placeholder"), text: $token)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .focused($focused)
-                .font(AppFont.f(16))
-                .foregroundStyle(Theme.text)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.input))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(focused ? Theme.accent : Theme.border, lineWidth: 1.5))
-
-            if !error.isEmpty {
-                Text(error)
-                    .font(AppFont.f(13))
-                    .foregroundStyle(Theme.bad)
-            }
-
-            Button {
-                connect()
-            } label: {
-                if busy {
-                    ProgressView().tint(Theme.onAccent)
-                } else {
-                    Text(L.t("acct.connect"))
-                }
-            }
-            .buttonStyle(PillButtonStyle(fill: Theme.accent, foreground: Theme.onAccent))
-            .disabled(busy)
         }
         .card()
     }
 
-    private func step(_ number: String, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Text(number)
-                .font(AppFont.f(12, .heavy))
-                .foregroundStyle(Theme.onAccent)
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(Theme.accent))
-            Text(text)
-                .font(AppFont.f(14))
-                .foregroundStyle(Theme.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private func connect() {
-        focused = false
-        busy = true
-        error = ""
-        Task {
-            let result = await sync.connect(token: token)
-            busy = false
-            if let message = result {
-                error = message
-            } else {
-                token = ""
+    private func providerButton(_ title: String, systemImage: String, provider: Provider) -> some View {
+        Button {
+            Task { await auth.signIn(with: provider) }
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage).font(AppFont.f(18, .semibold))
+                Text(title).font(AppFont.f(15, .semibold))
+                Spacer()
+                if auth.isBusy { ProgressView().tint(Theme.accent) }
             }
+            .foregroundStyle(Theme.text)
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.panel2))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Theme.border, lineWidth: 1))
         }
+        .buttonStyle(.plain)
+        .disabled(auth.isBusy || !auth.isConfigured)
     }
-
-    // MARK: - Connecté
 
     private var connectedCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            SectionLabel(L.t("tab.account"))
+            SectionLabel("Mon compte")
             HStack(spacing: 10) {
-                Image(systemName: "checkmark.seal.fill")
-                    .foregroundStyle(Theme.accent)
-                    .font(AppFont.f(22))
-                Text(L.f("acct.connected_as", sync.login ?? "GitHub"))
-                    .font(AppFont.f(17, .bold))
-                    .foregroundStyle(Theme.text)
-            }
-            Text(L.t("acct.connected_info"))
-                .font(AppFont.f(14))
-                .foregroundStyle(Theme.muted)
-
-            HStack(spacing: 8) {
-                if sync.isSyncing {
-                    ProgressView().tint(Theme.accent)
+                Image(systemName: "checkmark.seal.fill").foregroundStyle(Theme.accent).font(AppFont.f(22))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Connecté").font(AppFont.f(16, .bold)).foregroundStyle(Theme.text)
+                    Text(auth.email ?? "Compte connecté").font(AppFont.f(13)).foregroundStyle(Theme.muted)
                 }
-                Text(sync.status.isEmpty ? L.f("acct.goal_count", String(store.visibleGoals.count)) : sync.status)
-                    .font(AppFont.f(13, .semibold))
-                    .foregroundStyle(sync.isError ? Theme.bad : Theme.accent)
             }
-
-            Button {
-                Task { await sync.syncNow() }
-            } label: {
-                Label(L.t("acct.sync_now"), systemImage: "arrow.triangle.2.circlepath")
+            Text("\(store.visibleGoals.count) objectif(s) enregistré(s) sur cet iPhone.")
+                .font(AppFont.f(14)).foregroundStyle(Theme.muted)
+            Text("La connexion au compte est en place. La migration et la synchronisation des objectifs vers le cloud seront ajoutées dans l'étape suivante.")
+                .font(AppFont.f(13)).foregroundStyle(Theme.muted)
+            Button { confirmDisconnect = true } label: { Text("Se déconnecter") }
+                .buttonStyle(PillButtonStyle(fill: Theme.panel2, foreground: Theme.text))
+            if let message = auth.errorMessage {
+                Text(message).font(AppFont.f(13)).foregroundStyle(Theme.bad)
             }
-            .buttonStyle(PillButtonStyle(fill: Theme.accent, foreground: Theme.onAccent))
-            .disabled(sync.isSyncing)
-
-            Button {
-                confirmDisconnect = true
-            } label: {
-                Text(L.t("acct.disconnect"))
-            }
-            .buttonStyle(PillButtonStyle(fill: Theme.panel2, foreground: Theme.text))
         }
         .card()
-        .confirmationDialog(L.t("acct.disconnect_q"), isPresented: $confirmDisconnect,
-                            titleVisibility: .visible) {
-            Button(L.t("acct.disconnect"), role: .destructive) { sync.disconnect() }
-            Button(L.t("common.cancel"), role: .cancel) {}
-        } message: {
-            Text(L.t("acct.disconnect_msg"))
-        }
     }
 
-    // MARK: - Confidentialité
-
-    private var privacyCard: some View {
+    private var informationCard: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionLabel(L.t("acct.privacy_title"))
-            Text(L.t("acct.privacy1"))
-                .font(AppFont.f(13))
-                .foregroundStyle(Theme.muted)
-            Text(L.t("acct.privacy2"))
-                .font(AppFont.f(13))
-                .foregroundStyle(Theme.muted)
+            SectionLabel("Tes données")
+            Text("Tes objectifs restent enregistrés localement sur l'iPhone. La connexion seule ne les envoie pas encore sur Internet.")
+                .font(AppFont.f(13)).foregroundStyle(Theme.muted)
+            Text("L'ancienne synchronisation GitHub n'est pas supprimée dans cette version de transition.")
+                .font(AppFont.f(13)).foregroundStyle(Theme.muted)
         }
         .card()
     }
