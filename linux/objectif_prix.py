@@ -90,7 +90,11 @@ def load_app_settings():
             settings.update({key: value for key, value in raw.items() if key in settings})
     except (OSError, ValueError):
         pass
-    if int(settings.get("ui_version", 0) or 0) < 2:
+    try:
+        ui_version = int(settings.get("ui_version", 0) or 0)
+    except (TypeError, ValueError):
+        ui_version = 0
+    if ui_version < 2:
         settings["theme"] = "light"
         settings["font_style"] = "standard"
         settings["ui_version"] = 2
