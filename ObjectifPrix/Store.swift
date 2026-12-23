@@ -55,7 +55,7 @@ final class Store: ObservableObject {
 
     func add(_ goal: Goal) {
         goals.append(goal)
-        SyncService.shared.scheduleSync()
+        SupabaseGoalSync.shared.scheduleSync()
     }
 
     func delete(_ id: UUID) {
@@ -69,7 +69,7 @@ final class Store: ObservableObject {
         body(&copy)
         if touch { copy.touch() }
         goals[index] = copy
-        if touch { SyncService.shared.scheduleSync() }
+        if touch { SupabaseGoalSync.shared.scheduleSync() }
     }
 
     /// Applique le résultat d'une synchro (sans relancer de synchro).
@@ -119,7 +119,7 @@ final class Store: ObservableObject {
         let incoming: [Goal] = doc.goals.compactMap { Goal(wire: $0) }
         guard !incoming.isEmpty else { return nil }
         goals = SyncMerge.merge(local: goals, remote: incoming)
-        SyncService.shared.scheduleSync()
+        SupabaseGoalSync.shared.scheduleSync()
         return incoming.filter { !$0.isDeleted }.count
     }
 
@@ -287,9 +287,9 @@ enum BackgroundRefresh {
             schedule()
             let work = Task { @MainActor in
                 _ = Settings.shared
-                await SyncService.shared.syncNow()
+                await SupabaseGoalSync.shared.syncNow()
                 await Store.shared.refreshDue()
-                await SyncService.shared.syncNow()
+                await SupabaseGoalSync.shared.syncNow()
                 refreshTask.setTaskCompleted(success: true)
             }
             refreshTask.expirationHandler = { work.cancel() }
