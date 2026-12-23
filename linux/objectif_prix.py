@@ -2047,6 +2047,8 @@ class App:
                         self.start_sync(manual=True)
                     elif kind == "supabase_pulled":
                         self.on_supabase_pulled(payload)
+                    elif kind == "legacy_pulled":
+                        self.on_legacy_pulled(payload)
                     elif kind == "supabase_pushed":
                         self.finish_sync()
                     elif kind == "supabase_error":
@@ -2061,6 +2063,41 @@ class App:
         except queue.Empty:
             pass
         self.root.after(300, self.poll_sync)
+
+    def migrate_legacy_gist(self):
+        token = (self.account or {}).get("token")
+        gist_id = (self.account or {}).get("gist_id")
+        if not token or not gist_id:
+            self.toast("Aucune ancienne sauvegarde GitHub n'est disponible.", "info")
+            return
+        if not self.sync_connected():
+            self.toast("Connecte-toi d'abord avec Google ou Discord.", "info")
+            return
+        self.set_sync_status("Lecture de l'ancienne sauvegarde GitHub…")
+        def worker():
+            try:
+                doc = GistClient(token).read(gist_id)
+                self.sync_results.put(("legacy_pulled", doc))
+            except Exception as exc:
+                self.sync_results.put(("supabase_error", str(exc)))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def on_legacy_pulled(self, doc):
+        legacy = []
+        for wire in (doc or {}).get("goals") or []:
+            try:
+                legacy.append(goal_from_wire(wire))
+            except (KeyError, TypeError, ValueError, AttributeError):
+                continue
+        merged = merge_goals(self.data["goals"], legacy)
+        if differs(merged, self.data["goals"]):
+            self.data["goals"] = merged
+            alive = self.alive()
+            self.data["selected"] = alive[0]["id"] if alive and not self.goal else self.data.get("selected")
+            save_data(self.data)
+            self.refresh_all()
+        self.set_sync_status(f"{len(legacy)} ancien(s) objectif(s) importé(s). Synchronisation…")
+        self.start_sync(manual=True)
 
     def on_supabase_pulled(self, remote_wire):
         remote = []
@@ -2193,6 +2230,17 @@ class App:
                      "La synchronisation cloud est activée pour ce compte.",
                 bg=PANEL, fg=MUTED, font=self.f(10), wraplength=440, justify="left"
             ).pack(anchor="w")
+            if (self.account or {}).get("token") and (self.account or {}).get("gist_id"):
+                RoundButton(
+                    body, "Importer mes anciennes données GitHub", self.migrate_legacy_gist,
+                    bg=PANEL2, fg=TEXT, hover=BORDER, w=300, h=40,
+                    font=self.f(10, True), parent_bg=PANEL
+                ).pack(anchor="w", pady=(12, 0))
+                tk.Label(
+                    body,
+                    text="L'importation copie les anciens objectifs vers Supabase sans supprimer ta sauvegarde GitHub.",
+                    bg=PANEL, fg=MUTED, font=self.f(9), wraplength=440, justify="left"
+                ).pack(anchor="w", pady=(6, 0))
             row = tk.Frame(body, bg=PANEL)
             row.pack(fill="x", pady=(18, 0))
             RoundButton(
