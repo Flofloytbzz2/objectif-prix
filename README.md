@@ -1,40 +1,47 @@
 # Objectif Prix
 
-Application de suivi des prix et de l’épargne, disponible sur **Linux** et **iPhone**. Le dépôt contient les deux versions et leurs compilations automatisées.
+Application de suivi des prix et de l’épargne, avec des versions iOS et Linux dans ce dépôt. Une version Android est également distribuée sous forme d’APK.
 
-## Télécharger
+## Télécharger l’application
 
-- **Linux (AppImage x86_64)** : [dernière version](https://github.com/Flofloytbzz2/budget-logiciel/releases/tag/pc-latest). Télécharge `ObjectifPrix-x86_64.AppImage`, autorise son exécution dans les propriétés du fichier, puis lance-le.
-- **iPhone (IPA)** : ouvre la dernière exécution réussie de [Construire l’IPA](https://github.com/Flofloytbzz2/budget-logiciel/actions/workflows/build.yml) et télécharge l’artefact `ObjectifPrix-ipa`. L’installation nécessite un outil de signature comme AltStore.
+- **iPhone** : les builds de test sont disponibles dans [GitHub Actions – Construire l’IPA](.github/workflows/build.yml), sous forme d’artefacts. L’installation d’un IPA nécessite une signature et une méthode de distribution compatibles.
+- **Linux** : [dernière AppImage](https://github.com/Flofloytbzz2/objectif-prix/releases/tag/pc-latest). Télécharge le fichier AppImage, rends-le exécutable puis lance-le.
+- **Android** : [dernière version APK](https://github.com/Flofloytbzz2/objectif-prix/releases/tag/android-latest).
 
-## Versions
+## Organisation du dépôt
 
-| Dossier ou fichier | Contenu |
+| Chemin | Rôle |
 | --- | --- |
-| [`linux/`](linux/) | Application Linux en Python/Tkinter et workflow de création de l’AppImage |
-| [`ObjectifPrix/`](ObjectifPrix/) | Application iOS en SwiftUI |
-| [`.github/workflows/appimage.yml`](.github/workflows/appimage.yml) | Compilation Linux et publication de l’AppImage dans Releases |
-| [`.github/workflows/build.yml`](.github/workflows/build.yml) | Compilation iOS et artefact IPA |
-| [`project.yml`](project.yml) | Configuration XcodeGen pour générer le projet iOS |
-| [`LISEZ-MOI.md`](LISEZ-MOI.md) | Guide détaillé, synchronisation et sauvegardes |
-| [`objectif_prix_update.py`](objectif_prix_update.py) | Ancienne version Linux autonome, conservée pour compatibilité |
-| [`ObjectifPrixiOS.zip`](ObjectifPrixiOS.zip) | Archive iOS conservée telle quelle |
+| `ObjectifPrix/` | Application iOS en SwiftUI |
+| `linux/` | Application Linux en Python |
+| `.github/workflows/` | Compilation automatisée iOS et Linux |
+| `docs/` | Architecture, état du projet et feuille de route |
+| `project.yml` | Configuration XcodeGen du projet iOS |
+| `LISEZ-MOI.md` | Guide utilisateur historique, notamment pour l’ancienne synchronisation |
+| `objectif_prix_update.py` | Ancienne version Linux autonome, conservée pour compatibilité |
+| `ObjectifPrixiOS.zip` | Archive historique de la version iOS |
 
-## Fonctionnalités
+## Fonctionnalités principales
 
-- Plusieurs objectifs d’achat, avec suivi du prix et de la progression de l’épargne.
-- Historique des prix et des mouvements d’épargne.
-- Recherche, filtres et réglages d’apparence sur Linux.
-- Synchronisation iPhone/Linux via un gist privé GitHub, configurée depuis l’onglet **Compte**.
-- Sauvegarde locale et exports sur Linux.
+- Création et suivi de plusieurs objectifs d’achat.
+- Suivi des prix et de la progression de l’épargne.
+- Historique et outils de gestion propres aux versions.
 
-Les détails d’installation, de synchronisation et de récupération des données sont dans le [guide](LISEZ-MOI.md).
+## Synchronisation et comptes
+
+La synchronisation historique repose sur un **Gist privé GitHub**. La migration vers **Supabase** (connexion Google/Discord et synchronisation cloud commune) est en cours de préparation dans des branches et pull requests séparées.
+
+**Important :** la connexion OAuth et la synchronisation des objectifs sont deux étapes différentes. Tant que les changements Supabase ne sont pas validés et intégrés, ne considère pas la synchronisation cloud comme active sur toutes les versions. Ne supprime pas les anciennes sauvegardes ni le mécanisme Gist avant validation de la migration.
+
+Voir [l’état du projet](docs/PROJECT_STATUS.md) et [l’architecture cible](docs/ARCHITECTURE.md).
 
 ## Compilation
 
-Les workflows démarrent automatiquement après une modification du code :
+- Linux : [workflow AppImage](.github/workflows/appimage.yml).
+- iOS : [workflow de compilation IPA](.github/workflows/build.yml).
 
-- Linux : les changements dans `linux/` lancent [AppImage Linux](.github/workflows/appimage.yml). L’AppImage est publiée dans la release `pc-latest`.
-- iOS : les changements du dépôt lancent [Construire l’IPA](.github/workflows/build.yml). Le fichier IPA est fourni comme artefact téléchargeable.
+Les workflows peuvent être lancés depuis l’onglet **Actions** de GitHub. Les artefacts de compilation ne garantissent pas à eux seuls qu’une application est signée et installable sur un appareil.
 
-Pour lancer une compilation manuellement, ouvre **Actions**, sélectionne le workflow souhaité et clique sur **Run workflow**.
+## Contribuer / modifier
+
+Travaille dans une branche dédiée, vérifie le build concerné, puis ouvre une pull request vers `main`. Évite de fusionner directement les travaux de migration ou de refonte sans test sur les appareils concernés.
