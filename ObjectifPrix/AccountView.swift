@@ -145,7 +145,7 @@ struct AccountView: View {
             Text("Tes objectifs sont enregistrés sur cet appareil et synchronisés dans ton espace Supabase lorsque tu es connecté.")
                 .font(AppFont.f(13))
                 .foregroundStyle(Theme.muted)
-            Text("La connexion est disponible avec Google et Discord. Apple n'est pas proposé.")
+            Text("La connexion est disponible avec Google et Discord. Pour le premier test, utilise le même fournisseur sur iPhone et Linux. Apple n'est pas proposé.")
                 .font(AppFont.f(13))
                 .foregroundStyle(Theme.muted)
         }
