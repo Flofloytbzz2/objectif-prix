@@ -2024,7 +2024,11 @@ class App:
 
         def worker():
             try:
-                remote = SupabaseSync(session).pull_goals()
+                refreshed = self.auth.restore_session()
+                if not refreshed:
+                    raise RuntimeError("Session expirée. Reconnecte-toi à ton compte.")
+                self.sync_results.put(("session_refreshed", refreshed))
+                remote = SupabaseSync(refreshed).pull_goals()
                 self.sync_results.put(("supabase_pulled", remote))
             except Exception as exc:
                 self.sync_results.put(("supabase_error", str(exc)))
@@ -2035,10 +2039,10 @@ class App:
             while True:
                 kind, payload = self.sync_results.get_nowait()
                 try:
-                    if kind == "session_restored":
+                    if kind in ("session_restored", "session_refreshed"):
                         self.supabase_session = payload
                         self.render_account()
-                        if payload:
+                        if payload and kind == "session_restored":
                             self.start_sync()
                     elif kind == "oauth_connected":
                         self.supabase_session = payload
