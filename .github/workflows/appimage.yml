@@ -81,5 +81,6 @@ jobs:
         run: |
           gh release delete pc-latest --yes --cleanup-tag || true
           gh release create pc-latest linux/ObjectifPrix-x86_64.AppImage \
+            --target "$GITHUB_SHA" \
             --title "Objectif Prix pour PC (AppImage)" \
             --notes "Version Linux à jour. Télécharge le fichier, puis : clic droit > Propriétés > Permissions > Autoriser l'exécution, et double-clic."
