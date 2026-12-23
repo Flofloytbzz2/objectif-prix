@@ -18,6 +18,7 @@ final class SupabaseGoalSync: ObservableObject {
     @Published private(set) var isError = false
 
     private var pending: Task<Void, Never>?
+    private var syncAgain = false
 
     private init() {}
 
@@ -38,7 +39,10 @@ final class SupabaseGoalSync: ObservableObject {
             isError = false
             return
         }
-        guard !isSyncing else { return }
+        if isSyncing {
+            syncAgain = true
+            return
+        }
 
         let info = Bundle.main.infoDictionary ?? [:]
         let baseURL = (info["SUPABASE_URL"] as? String ?? "").trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -114,6 +118,10 @@ final class SupabaseGoalSync: ObservableObject {
         } catch {
             status = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             isError = true
+        }
+        if syncAgain {
+            syncAgain = false
+            scheduleSync(after: 1)
         }
     }
 
