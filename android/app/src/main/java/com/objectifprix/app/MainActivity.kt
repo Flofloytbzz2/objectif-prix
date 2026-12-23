@@ -220,6 +220,7 @@ class MainActivity : ComponentActivity() {
         val redirect = "objectifprix://auth-callback"
         val authUrl = "${BuildConfig.SUPABASE_URL}/auth/v1/authorize?provider=$provider" +
             "&redirect_to=${enc(redirect)}&code_challenge=${enc(challenge)}&code_challenge_method=s256"
+        prefs.edit().putString("pkce_verifier", verifier).apply()
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(authUrl)))
     }
 
@@ -241,6 +242,7 @@ class MainActivity : ComponentActivity() {
                     .putString("refresh_token", result.getString("refresh_token"))
                     .putString("email", result.optJSONObject("user")?.optString("email", "") ?: "").apply()
                 verifier = null
+                prefs.edit().remove("pkce_verifier").apply()
                 onAuthChanged?.invoke()
             }
         }
@@ -258,7 +260,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun syncGoals(local: List<GoalItem>): List<GoalItem> = withContext(Dispatchers.IO) {
-        val access = prefs.getString("access_token", null) ?: error("Connecte-toi d'abord")
+        var access = prefs.getString("access_token", null) ?: error("Connecte-toi d'abord")
+        access = refreshAccessToken(access)
         val user = requestJson("${BuildConfig.SUPABASE_URL}/auth/v1/user", "GET", null, access)
         val userId = user.getString("id")
         val url = "${BuildConfig.SUPABASE_URL}/rest/v1/goal_records?select=user_id,goal_id,payload,updated_at,deleted&user_id=eq.$userId&order=updated_at.asc"
@@ -288,6 +291,18 @@ class MainActivity : ComponentActivity() {
             )
         }
         merged.values.toList()
+    }
+
+    private fun refreshAccessToken(current: String): String {
+        val refresh = prefs.getString("refresh_token", null) ?: return current
+        val result = requestJson(
+            "${BuildConfig.SUPABASE_URL}/auth/v1/token?grant_type=refresh_token", "POST",
+            JSONObject().put("refresh_token", refresh)
+        )
+        val nextAccess = result.getString("access_token")
+        prefs.edit().putString("access_token", nextAccess)
+            .putString("refresh_token", result.optString("refresh_token", refresh)).apply()
+        return nextAccess
     }
 
     private fun requestJson(url: String, method: String, body: JSONObject?, bearer: String? = null): JSONObject {
