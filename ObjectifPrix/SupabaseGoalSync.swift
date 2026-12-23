@@ -116,6 +116,27 @@ final class SupabaseGoalSync: ObservableObject {
         }
     }
 
+    /// Fusionne les anciennes données Gist avec le compte Supabase sans modifier ni supprimer le Gist.
+    func migrateLegacyData() async {
+        status = "Lecture de l'ancienne sauvegarde GitHub…"
+        isError = false
+        do {
+            guard let legacy = try await SyncService.shared.legacyGoalsForMigration() else {
+                status = "Aucune ancienne sauvegarde GitHub connectée."
+                return
+            }
+            let store = Store.shared
+            let merged = SyncMerge.merge(local: store.goals, remote: legacy)
+            if SyncMerge.differs(merged, store.goals) {
+                store.applyRemote(merged)
+            }
+            await syncNow()
+        } catch {
+            status = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            isError = true
+        }
+    }
+
     private static func check(_ response: URLResponse, data: Data) throws {
         guard let http = response as? HTTPURLResponse else {
             throw FetchError(message: "Réponse Supabase invalide.")
