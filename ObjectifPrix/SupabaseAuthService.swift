@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import Supabase
 
 /// Authentification Supabase de l'application iOS.
@@ -70,7 +71,7 @@ final class SupabaseAuthService: ObservableObject {
         defer { isBusy = false }
 
         do {
-            try await client.auth.signOut()
+            try await client.auth.signOut(scope: .global)
             session = nil
             errorMessage = nil
         } catch {
