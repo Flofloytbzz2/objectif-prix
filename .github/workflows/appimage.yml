@@ -75,7 +75,7 @@ jobs:
           path: linux/ObjectifPrix-x86_64.AppImage
 
       - name: Publier dans « Releases »
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feature/linux-redesign-supabase'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
