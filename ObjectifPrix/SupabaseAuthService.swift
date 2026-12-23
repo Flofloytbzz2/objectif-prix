@@ -6,7 +6,6 @@ import Supabase
 @MainActor
 final class SupabaseAuthService: ObservableObject {
     static let shared = SupabaseAuthService()
-
     static let redirectURL = URL(string: "objectifprix://auth-callback")!
 
     @Published private(set) var session: Session?
@@ -27,26 +26,17 @@ final class SupabaseAuthService: ObservableObject {
         guard
             let url = URL(string: urlText),
             url.scheme == "https",
-            !url.host.isNilOrEmpty,
+            !(url.host ?? "").isEmpty,
             !publicKey.isEmpty,
             !publicKey.contains("$(")
-        else {
-            return
-        }
+        else { return }
 
-        client = try? SupabaseClient(
-            supabaseURL: url,
-            supabaseKey: publicKey,
-            configuration: .init(
-                auth: .init(redirectTo: Self.redirectURL)
-            )
-        )
+        client = SupabaseClient(supabaseURL: url, supabaseKey: publicKey)
     }
 
     func restoreSession() async {
         guard let client else { return }
-        await client.auth.initialization()
-        session = client.auth.currentSession
+        session = await client.auth.currentSession
     }
 
     func signIn(with provider: Provider) async {
@@ -61,8 +51,11 @@ final class SupabaseAuthService: ObservableObject {
 
         do {
             session = try await client.auth.signInWithOAuth(
-                provider,
-                options: OAuthOptions(redirectTo: Self.redirectURL)
+                provider: provider,
+                redirectTo: Self.redirectURL,
+                scopes: nil,
+                queryParams: [],
+                configure: { _ in }
             )
         } catch is CancellationError {
             // L'utilisateur a simplement fermé la fenêtre de connexion.
@@ -84,8 +77,9 @@ final class SupabaseAuthService: ObservableObject {
             errorMessage = error.localizedDescription
         }
     }
-}
 
-private extension Optional where Wrapped == String {
-    var isNilOrEmpty: Bool { self?.isEmpty ?? true }
+    func handleCallback(_ url: URL) {
+        client?.handle(url)
+        Task { await restoreSession() }
+    }
 }
