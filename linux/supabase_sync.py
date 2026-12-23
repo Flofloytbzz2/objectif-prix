@@ -29,6 +29,8 @@ def _request(
         "Accept": "application/json",
         "Content-Type": "application/json",
         "User-Agent": "ObjectifPrix-Linux",
+        "Accept-Profile": "public",
+        "Content-Profile": "public",
     }
     if prefer:
         headers["Prefer"] = prefer
@@ -39,11 +41,29 @@ def _request(
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode("utf-8", errors="replace")
         try:
-            parsed = json.loads(detail)
-            message = parsed.get("message") or parsed.get("details") or detail
-        except ValueError:
+            parsed = json.loads(detail) if detail else {}
+            code = parsed.get("code") or ""
+            message = parsed.get("message") or parsed.get("details") or parsed.get("hint") or detail
+        except (ValueError, AttributeError):
+            code = ""
             message = detail or f"Erreur HTTP {exc.code}"
-        raise RuntimeError(f"Synchronisation Supabase ({exc.code}) : {message}") from exc
+
+        if exc.code == 404 and code == "PGRST205":
+            message = (
+                "Supabase ne trouve pas public.goal_records dans son schéma API. "
+                "La table est absente ou le cache du schéma n'est pas à jour. "
+                "Vérifie la table dans Supabase puis recharge le schéma API."
+            )
+        elif exc.code == 404 and not message:
+            message = "La route REST demandée est introuvable."
+
+        endpoint = urllib.parse.urlsplit(url)
+        safe_path = endpoint.path
+        raise RuntimeError(
+            f"Synchronisation Supabase ({exc.code}, {safe_path})"
+            + (f" [{code}]" if code else "")
+            + f" : {message}"
+        ) from exc
     except urllib.error.URLError as exc:
         raise RuntimeError(f"Connexion à Supabase impossible : {exc.reason}") from exc
     if not raw:
