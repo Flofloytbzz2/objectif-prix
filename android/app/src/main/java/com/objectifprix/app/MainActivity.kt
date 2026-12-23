@@ -54,6 +54,12 @@ data class GoalItem(
     val monthly: Double = 0.0,
     val alertBelow: Double = 0.0,
     val currency: String = "EUR",
+    val lastCheck: String? = null,
+    val lastAttempt: String? = null,
+    val lastError: String? = null,
+    val alertedPrice: Double? = null,
+    val history: JSONArray = JSONArray(),
+    val log: JSONArray = JSONArray(),
     val updatedAt: String = Instant.now().toString(),
     val deleted: Boolean = false
 ) {
@@ -61,8 +67,13 @@ data class GoalItem(
         put("id", id); put("name", name); put("url", url)
         price?.let { put("price", it) }
         put("saved", saved); put("monthly", monthly); put("alertBelow", alertBelow)
-        put("currency", currency); put("updatedAt", updatedAt); put("deleted", deleted)
-        put("history", JSONArray()); put("log", JSONArray())
+        put("currency", currency)
+        lastCheck?.let { put("lastCheck", it) }
+        lastAttempt?.let { put("lastAttempt", it) }
+        lastError?.let { put("lastError", it) }
+        alertedPrice?.let { put("alertedPrice", it) }
+        put("history", history); put("log", log)
+        put("updatedAt", updatedAt); put("deleted", deleted)
     }
 
     companion object {
@@ -71,6 +82,12 @@ data class GoalItem(
             url = p.optString("url"), price = if (p.isNull("price")) null else p.optDouble("price"),
             saved = p.optDouble("saved"), monthly = p.optDouble("monthly"),
             alertBelow = p.optDouble("alertBelow"), currency = p.optString("currency", "EUR"),
+            lastCheck = p.optString("lastCheck").takeIf { it.isNotBlank() && it != "null" },
+            lastAttempt = p.optString("lastAttempt").takeIf { it.isNotBlank() && it != "null" },
+            lastError = p.optString("lastError").takeIf { it.isNotBlank() && it != "null" },
+            alertedPrice = if (p.isNull("alertedPrice")) null else p.optDouble("alertedPrice"),
+            history = p.optJSONArray("history") ?: JSONArray(),
+            log = p.optJSONArray("log") ?: JSONArray(),
             updatedAt = p.optString("updatedAt", Instant.EPOCH.toString()),
             deleted = p.optBoolean("deleted")
         )
