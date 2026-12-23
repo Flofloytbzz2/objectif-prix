@@ -8,17 +8,30 @@ settings:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "3.0"
     CURRENT_PROJECT_VERSION: "1"
+packages:
+  Supabase:
+    url: https://github.com/supabase/supabase-swift
+    from: 2.0.0
 targets:
   ObjectifPrix:
     type: application
     platform: iOS
     sources:
       - ObjectifPrix
+    dependencies:
+      - package: Supabase
+        product: Supabase
     info:
       path: ObjectifPrix/Info.plist
       properties:
         CFBundleDisplayName: Objectif Prix
         UILaunchScreen: {}
+        SUPABASE_URL: ""
+        SUPABASE_ANON_KEY: ""
+        CFBundleURLTypes:
+          - CFBundleURLName: com.objectifprix.app
+            CFBundleURLSchemes:
+              - objectifprix
         UIBackgroundModes:
           - fetch
         BGTaskSchedulerPermittedIdentifiers:
