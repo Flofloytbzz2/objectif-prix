@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 private struct CloudGoalRecord: Codable {
     var user_id: String
