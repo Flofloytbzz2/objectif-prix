@@ -63,7 +63,7 @@ final class SupabaseGoalSync: ObservableObject {
             let userID = session.user.id.uuidString.lowercased()
             var components = URLComponents(url: endpoint, resolvingAgainstBaseURL: false)!
             components.queryItems = [
-                URLQueryItem(name: "select", value: "goal_id,payload,updated_at,deleted"),
+                URLQueryItem(name: "select", value: "user_id,goal_id,payload,updated_at,deleted"),
                 URLQueryItem(name: "user_id", value: "eq." + userID),
                 URLQueryItem(name: "order", value: "updated_at.asc")
             ]
