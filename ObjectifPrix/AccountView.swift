@@ -42,7 +42,6 @@ struct AccountView: View {
             Text("Connecte-toi pour retrouver ton compte Objectif Prix sur tes différents appareils.")
                 .font(AppFont.f(15)).foregroundStyle(Theme.text)
             providerButton("Continuer avec Google", systemImage: "g.circle.fill", provider: .google)
-            providerButton("Continuer avec Apple", systemImage: "apple.logo", provider: .apple)
             providerButton("Continuer avec Discord", systemImage: "gamecontroller.fill", provider: .discord)
 
             if !auth.isConfigured {
