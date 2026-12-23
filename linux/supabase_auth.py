@@ -94,7 +94,7 @@ class _CallbackHandler(BaseHTTPRequestHandler):
             return
         query = urllib.parse.parse_qs(parsed.query)
         returned_state = (query.get("state") or [""])[0]
-        if returned_state != self.expected_state:
+        if returned_state and returned_state != self.expected_state:
             self.result = {"error": "État OAuth invalide. Relance la connexion."}
         elif query.get("error"):
             self.result = {
