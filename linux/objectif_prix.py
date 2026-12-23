@@ -2020,8 +2020,6 @@ class App:
         self.sync_busy = True
         self.sync_manual = manual
         self.set_sync_status("Synchronisation Supabase…")
-        session = dict(self.supabase_session)
-
         def worker():
             try:
                 refreshed = self.auth.restore_session()
