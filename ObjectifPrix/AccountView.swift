@@ -5,6 +5,7 @@ struct AccountView: View {
     @EnvironmentObject var store: Store
     @EnvironmentObject var auth: SupabaseAuthService
     @EnvironmentObject var cloudSync: SupabaseGoalSync
+    @EnvironmentObject var legacySync: SyncService
     @State private var confirmDisconnect = false
 
     var body: some View {
@@ -112,6 +113,19 @@ struct AccountView: View {
             }
             .buttonStyle(PillButtonStyle(fill: Theme.accent, foreground: Theme.onAccent))
             .disabled(cloudSync.isSyncing)
+
+            if legacySync.connected {
+                Button {
+                    Task { await cloudSync.migrateLegacyData() }
+                } label: {
+                    Label("Importer mes anciennes données GitHub", systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(PillButtonStyle(fill: Theme.panel2, foreground: Theme.text))
+                .disabled(cloudSync.isSyncing)
+                Text("L'importation copie les anciens objectifs vers Supabase sans supprimer ton ancienne sauvegarde GitHub.")
+                    .font(AppFont.f(12))
+                    .foregroundStyle(Theme.muted)
+            }
 
             Button { confirmDisconnect = true } label: {
                 Text("Se déconnecter")
