@@ -30,7 +30,7 @@ La première adresse est utilisée par iOS, la seconde par Linux. Le client Linu
 ## 4. Première synchronisation
 
 1. Installe la version de test sur iPhone et Linux.
-2. Connecte les deux appareils au même compte Google ou Discord.
+2. Pour le premier test, connecte les deux appareils avec le même fournisseur (Google sur les deux, ou Discord sur les deux).
 3. Vérifie que les objectifs apparaissent sur les deux appareils.
 4. Si tu utilises encore l'ancien Gist GitHub, lance explicitement **Importer mes anciennes données GitHub** depuis l'écran Compte. L'importation lit l'ancien Gist et copie les objectifs vers Supabase sans le supprimer.
 
