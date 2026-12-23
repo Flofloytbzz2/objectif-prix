@@ -3,7 +3,7 @@ name: AppImage Linux
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches: [main, master, feature/linux-redesign-supabase]
     paths:
       - "linux/**"
       - ".github/workflows/appimage.yml"
@@ -75,10 +75,12 @@ jobs:
           path: linux/ObjectifPrix-x86_64.AppImage
 
       - name: Publier dans « Releases »
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/feature/linux-redesign-supabase'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete pc-latest --yes --cleanup-tag || true
           gh release create pc-latest linux/ObjectifPrix-x86_64.AppImage \
+            --target "$GITHUB_SHA" \
             --title "Objectif Prix pour PC (AppImage)" \
             --notes "Version Linux à jour. Télécharge le fichier, puis : clic droit > Propriétés > Permissions > Autoriser l'exécution, et double-clic."

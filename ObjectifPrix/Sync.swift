@@ -386,6 +386,13 @@ final class SyncService: ObservableObject {
         return nil
     }
 
+    /// Lecture non destructive de l'ancien Gist, uniquement pour migration vers Supabase.
+    func legacyGoalsForMigration() async throws -> [Goal]? {
+        guard let token = token, let gistID = gistID else { return nil }
+        let doc = try await GistClient(token: token).read(gistID)
+        return doc.goals.compactMap { Goal(wire: $0) }
+    }
+
     func disconnect() {
         pending?.cancel()
         Secrets.deleteToken()
