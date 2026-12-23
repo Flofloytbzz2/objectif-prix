@@ -50,10 +50,10 @@ CURRENCY_SYMBOLS = {"EUR": "€", "USD": "$", "GBP": "£", "CAD": "CA$", "CHF": 
                     "PLN": "zł", "CZK": "Kč", "MXN": "MX$", "BRL": "R$", "INR": "₹", "CNY": "¥"}
 CURRENCY_OPTIONS = [f"{code}  ({CURRENCY_SYMBOLS[code]})" for code in CURRENCIES]
 DEFAULT_APP_SETTINGS = {
-    "theme": "night", "accent": "", "font_style": "rounded", "font_scale": 1.0,
+    "theme": "light", "accent": "", "font_style": "standard", "font_scale": 1.0,
     "compact": False, "default_currency": "EUR", "refresh_hours": 24,
     "notifications": True, "confetti": True, "animations": True,
-    "confirm_delete": True, "sort": "added", "number_format": "fr", "date_format": "dmy",
+    "confirm_delete": True, "sort": "added", "number_format": "fr", "date_format": "dmy", "ui_version": 2,
 }
 APP_SETTINGS = dict(DEFAULT_APP_SETTINGS)
 
@@ -76,9 +76,9 @@ THEMES = {
     "amoled": {"bg": "#000000", "panel": "#0A0A0A", "panel2": "#151515", "input": "#0A0A0A",
                "border": "#262626", "text": "#FFFFFF", "muted": "#8A8A8A", "accent": "#2DE2B1",
                "secondary": "#7C5CFF", "gold": "#FFC857", "bad": "#FF5C7A", "on": "#04281F"},
-    "light": {"bg": "#F3F5FA", "panel": "#FFFFFF", "panel2": "#E8ECF6", "input": "#F0F3FA",
-              "border": "#D5DBEA", "text": "#0F172A", "muted": "#5B6784", "accent": "#0EA37F",
-              "secondary": "#6D4AFF", "gold": "#D99A00", "bad": "#E11D48", "on": "#FFFFFF"},
+    "light": {"bg": "#F5F7F6", "panel": "#FFFFFF", "panel2": "#EEF3F1", "input": "#F8FAF9",
+              "border": "#E2E9E5", "text": "#17251F", "muted": "#78867F", "accent": "#18A982",
+              "secondary": "#8172D5", "gold": "#B98222", "bad": "#D84F67", "on": "#FFFFFF"},
 }
 
 
@@ -90,8 +90,12 @@ def load_app_settings():
             settings.update({key: value for key, value in raw.items() if key in settings})
     except (OSError, ValueError):
         pass
+    if int(settings.get("ui_version", 0) or 0) < 2:
+        settings["theme"] = "light"
+        settings["font_style"] = "standard"
+        settings["ui_version"] = 2
     if settings["theme"] not in THEMES:
-        settings["theme"] = "night"
+        settings["theme"] = "light"
     if settings["default_currency"] not in CURRENCIES:
         settings["default_currency"] = "EUR"
     if settings["refresh_hours"] not in (0, 6, 12, 24, 48):
@@ -1000,8 +1004,8 @@ class App:
         apply_palette(APP_SETTINGS["theme"], APP_SETTINGS.get("accent", ""))
         root.title("Objectif Prix")
         root.configure(bg=BG)
-        root.geometry("1180x760")
-        root.minsize(1060, 680)
+        root.geometry("1320x860")
+        root.minsize(1080, 700)
 
         self.fam = self.pick_font()
         self.tip_font = tkfont.Font(family=self.fam, size=10, weight="bold")
@@ -1111,7 +1115,7 @@ class App:
         root.rowconfigure(0, weight=1)
 
         # Barre latérale
-        self.side = tk.Frame(root, bg=PANEL, width=292)
+        self.side = tk.Frame(root, bg=PANEL, width=264)
         self.side.grid(row=0, column=0, sticky="ns")
         self.side.pack_propagate(False)
 
@@ -1189,7 +1193,7 @@ class App:
 
         # Zone principale
         self.main = tk.Frame(root, bg=BG)
-        self.main.grid(row=0, column=1, sticky="nsew", padx=22, pady=18)
+        self.main.grid(row=0, column=1, sticky="nsew", padx=30, pady=24)
         self.main.columnconfigure(0, weight=1)
         self.main.rowconfigure(3, weight=1)
 
@@ -1198,7 +1202,7 @@ class App:
         hdr.columnconfigure(0, weight=1)
         left = tk.Frame(hdr, bg=BG)
         left.grid(row=0, column=0, sticky="w")
-        self.title_lbl = tk.Label(left, text="", bg=BG, fg=TEXT, font=self.f(23, True), anchor="w")
+        self.title_lbl = tk.Label(left, text="", bg=BG, fg=TEXT, font=self.f(26, True), anchor="w")
         self.title_lbl.pack(anchor="w")
         self.sub_lbl = tk.Label(left, text="", bg=BG, fg=MUTED, font=self.f(10), anchor="w")
         self.sub_lbl.pack(anchor="w", pady=(2, 0))
@@ -1215,10 +1219,10 @@ class App:
             self.summary.columnconfigure(col, weight=1, uniform="summary")
         self.summary_values = []
         for col in range(4):
-            card = tk.Frame(self.summary, bg=PANEL, highlightthickness=1, highlightbackground=BORDER)
+            card = tk.Frame(self.summary, bg=PANEL, highlightthickness=0)
             card.grid(row=0, column=col, sticky="nsew", padx=(0 if col == 0 else 7, 0 if col == 3 else 7))
             info = tk.Frame(card, bg=PANEL)
-            info.pack(fill="both", padx=13, pady=10)
+            info.pack(fill="both", padx=18, pady=15)
             caption = tk.Label(info, text="", bg=PANEL, fg=MUTED, font=self.f(8, True), anchor="w")
             caption.pack(anchor="w")
             value = tk.Label(info, text="—", bg=PANEL, fg=TEXT, font=self.f(15, True), anchor="w")
@@ -1230,7 +1234,7 @@ class App:
                                  ("OBJECTIFS", "ÉPARGNE", "OBJECTIFS ATTEINTS", "PRIX SUIVIS")):
             widget[0].config(text=title)
 
-        self.hero = tk.Canvas(self.main, height=220, bg=BG, highlightthickness=0)
+        self.hero = tk.Canvas(self.main, height=232, bg=BG, highlightthickness=0)
         self.hero.grid(row=2, column=0, sticky="ew", pady=(12, 12))
         self.hero.bind("<Configure>", lambda e: self.draw_hero())
 
@@ -1245,7 +1249,7 @@ class App:
         self.chart.bind("<Motion>", self.on_chart_motion)
         self.chart.bind("<Leave>", lambda e: self.chart.delete("hover"))
 
-        self.money_panel = RoundPanel(low, outer=BG, fill=PANEL, border=BORDER, width=360)
+        self.money_panel = RoundPanel(low, outer=BG, fill=PANEL, border=BORDER, width=340)
         self.money_panel.grid(row=0, column=1, sticky="ns")
         self.build_money(self.money_panel.inner)
 
@@ -1518,12 +1522,12 @@ class App:
         c = self.hero
         c.delete("all")
         w = max(c.winfo_width(), 700)
-        h = 220
+        h = 232
         rrect(c, 1, 1, w - 1, h - 1, 24, fill=PANEL, outline=BORDER)
         g = self.goal
         if not g:
             return
-        cx, cy, R = 112, 110, 74
+        cx, cy, R = 112, 116, 72
         c.create_oval(cx - R, cy - R, cx + R, cy + R, outline=PANEL2, width=18)
 
         price, saved, pct, rem = metrics(g)
@@ -1559,7 +1563,7 @@ class App:
     def draw_ring(self, val):
         c = self.hero
         c.delete("ring")
-        cx, cy, R = 112, 110, 74
+        cx, cy, R = 112, 116, 72
         total = val * 3.6
         reached = val >= 99.95
         c1, c2 = (GOLD, ACCENT) if reached else (ACCENT2, ACCENT)
@@ -1605,7 +1609,7 @@ class App:
 
     def start_confetti(self):
         c = self.hero
-        cx, cy = 112, 110
+        cx, cy = 112, 116
         colors = [ACCENT, ACCENT2, GOLD, BAD, TEXT]
         parts = []
         for _ in range(90):
