@@ -83,7 +83,7 @@ class SupabaseSync:
             goal.setdefault("id", row.get("goal_id"))
             goal["deleted"] = bool(row.get("deleted", goal.get("deleted", False)))
             if row.get("updated_at"):
-                goal["updated_at"] = row["updated_at"]
+                goal["updatedAt"] = row["updated_at"]
             result.append(goal)
         return result
 
@@ -93,7 +93,7 @@ class SupabaseSync:
             goal_id = str(goal.get("id") or "").strip()
             if not goal_id:
                 continue
-            updated_at = goal.get("updated_at") or datetime.now(timezone.utc).isoformat()
+            updated_at = goal.get("updatedAt") or datetime.now(timezone.utc).isoformat()
             payload = dict(goal)
             rows.append({
                 "user_id": self.user_id,
